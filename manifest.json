@@ -1,22 +1,36 @@
 {
+  "id": "./index.html",
   "name": "ميديا ستوديو",
   "short_name": "ميديا ستوديو",
+  "description": "حفظ حالات واتساب، مدير ملفات بمشغل فيديو وصوت، وتحميل من الروابط المباشرة",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
   "scope": "./",
-  "id": "./index.html",
   "display": "standalone",
-  "background_color": "#eef5ff",
-  "theme_color": "#1560ff",
+  "orientation": "any",
+  "background_color": "#F5F7FB",
+  "theme_color": "#2563EB",
+  "categories": ["utilities", "multimedia"],
   "icons": [
-    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "حالات واتساب", "url": "./index.html#status", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]},
+    {"name": "التحميل من رابط", "url": "./index.html#dl", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]},
+    {"name": "ملفاتي", "url": "./index.html#files", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]}
   ],
   "share_target": {
     "action": "./share-target",
     "method": "POST",
     "enctype": "multipart/form-data",
-    "params": {"files": [{"name": "media", "accept": ["video/*", "audio/*", "image/*"]}]}
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [{"name": "media", "accept": ["video/*", "audio/*", "image/*"]}]
+    }
   }
 }
