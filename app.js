@@ -1,5 +1,5 @@
 'use strict';
-/* ميديا ستوديو v4 */
+/* ميديا ستوديو v5 */
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const s10=d=>`<span class="s10">${ic(d>0?'fwd10':'back10')}<i>10</i></span>`;
@@ -13,14 +13,13 @@ const uid=()=>Math.random().toString(36).slice(2,10);
 const LS=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 
 /* ---------- settings ---------- */
-const S=Object.assign({theme:'system',accent:'blue',maxdl:2,wifi:false,sort:'new',layout:'list'},LS('ms4',{}));
+const S=Object.assign({theme:'dark',accent:'yellow',maxdl:2,wifi:false,sort:'new',layout:'list'},LS('ms5',{}));
 function applyTheme(){
-  const dark=S.theme==='dark'||(S.theme==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
-  document.body.classList.toggle('dark',dark);document.body.dataset.accent=S.accent;
-  const c={blue:'#2563EB',green:'#059669',violet:'#7C3AED',rose:'#E11D48'}[S.accent];
-  $('#tc').content=dark?'#0A0F1E':c;
+  const light=S.theme==='light'||(S.theme==='system'&&!matchMedia('(prefers-color-scheme:dark)').matches);
+  document.body.classList.toggle('light',light);document.body.dataset.accent=S.accent||'yellow';
+  $('#tc').content=light?'#F3F5FA':'#080D1A';
 }
-function saveS(){localStorage.setItem('ms4',JSON.stringify(S));applyTheme()}
+function saveS(){localStorage.setItem('ms5',JSON.stringify(S));applyTheme()}
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',applyTheme);
 
 /* ---------- database ---------- */
@@ -86,21 +85,23 @@ function dialog({title,msg,input,ok='تأكيد',danger,cancel='إلغاء'}){re
 
 /* ---------- state + routing ---------- */
 const ST={q:'',ff:'all',sf:'all',sel:null,url:'',an:null};
-const TABS=[['home','home','الرئيسية'],['status','status','الحالات'],['files','folder','ملفاتي'],['dl','download','التحميل'],['more','sliders','المزيد']];
+const TABS=[['home','home','الرئيسية'],['files','folder','الملفات'],['dl','download','التنزيلات'],['fav','star','المفضلة'],['more','sliders','الإعدادات']];
+const VIEWS=['home','status','files','dl','fav','more'];
 let CTX=[],cur='';
-const tabNow=()=>{const h=location.hash.slice(1);return TABS.some(t=>t[0]===h)?h:'home'};
+const tabNow=()=>{const h=location.hash.slice(1);return VIEWS.includes(h)?h:'home'};
 function go(tab,o){if(o)Object.assign(ST,o);ST.sel=null;if(tabNow()===tab&&cur===tab){render()}else location.hash=tab}
 addEventListener('hashchange',()=>{if(!OV.length){ST.sel=null;render()}});
 function render(anim=true){
   const t=tabNow();const changed=t!==cur;cur=t;
-  const V={home:vHome,status:vStatus,files:vFiles,dl:vDl,more:vMore}[t];
+  const V={home:vHome,status:vStatus,files:vFiles,dl:vDl,fav:vFav,more:vMore}[t];
   const sy=scrollY;const pg=$('#page');pg.innerHTML=`<div class="${anim&&changed?'pg':''}">${V()}</div>`;
   if(!changed)scrollTo(0,sy);else if(anim)scrollTo(0,0);
   renderNav();renderSel();afterRender(t);
 }
 function renderNav(){
   const act=DL.list.filter(d=>d.status==='running'||d.status==='queued').length;
-  $('#nav').innerHTML=`<div class="in">${TABS.map(t=>`<button data-act="tab" data-t="${t[0]}" class="${t[0]===cur?'on':''}" aria-label="${t[2]}"><span class="pill">${ic(t[1])}</span>${t[2]}${t[0]==='dl'&&act?`<i class="dot">${act}</i>`:''}</button>`).join('')}</div>`;
+  const on=(id)=>id===cur||(id==='home'&&cur==='status');
+  $('#nav').innerHTML=`<div class="in">${TABS.map(t=>`<button data-act="tab" data-t="${t[0]}" class="${on(t[0])?'on':''}" aria-label="${t[2]}"><span class="pill">${ic(t[1])}</span>${t[2]}${t[0]==='dl'&&act?`<i class="dot">${act}</i>`:''}</button>`).join('')}</div>`;
 }
 
 /* ---------- shared UI pieces ---------- */
@@ -129,16 +130,20 @@ function vHome(){
   const cont=FILES.filter(f=>kind(f)==='video'&&f.dur&&f.pos>5&&f.pos<f.dur-3).sort((a,b)=>(b.last||0)-(a.last||0)).slice(0,8);
   const rec=FILES.slice(0,10);
   const standalone=matchMedia('(display-mode:standalone)').matches||navigator.standalone;
+  const run=DL.list.filter(d=>d.status==='running').length;
   CTX=FILES.map(f=>f.id);
-  return `<div class="bar"><div class="logo">${ic('play','fill')}</div><h1>ميديا ستوديو</h1><button class="ibtn" data-act="theme" aria-label="تبديل المظهر">${ic(document.body.classList.contains('dark')?'sun':'moon')}</button></div>
-  <div class="hero"><h2>أهلاً بيك</h2><p>حالاتك وملفاتك وتحميلاتك في مكان واحد</p>
-   <div class="field">${ic('search')}<input id="hq" placeholder="ابحث في ملفاتك" enterkeyhint="search" autocomplete="off"></div>
-   <div class="meter"><div class="m"><b>${FILES.length}</b><span>ملف</span></div><div class="m"><b>${st.length}</b><span>حالة</span></div><div class="m"><b>${sz(tot)}</b><span>المساحة</span></div></div></div>
-  ${!standalone&&DEF?`<div class="card" style="display:flex;gap:12px;align-items:center;margin:0 16px 14px"><div class="set si" style="width:44px;height:44px;border-radius:14px;background:var(--prs);color:var(--pr);display:grid;place-items:center">${ic('phone')}</div><div style="flex:1"><h3>ثبّت التطبيق</h3><p>يفتح زي أي تطبيق وبيستقبل مشاركات واتساب</p></div><button class="btn sm" data-act="install">تثبيت</button></div>`:''}
+  return `<div class="home-top"><div class="brand"><span class="mark">${ic('play','fill')}</span><b>ميديا<i>ستوديو</i></b></div>
+   <button class="ibtn" data-act="tab" data-t="more" aria-label="الإعدادات">${ic('sliders')}</button></div>
+  <div class="hero"><h2>الصق رابط التحميل</h2><p>حمّل ملفاتك من الروابط المباشرة بسرعة</p>
+   <div class="linkbox">${ic('link')}<input id="hurl" class="ltr" inputmode="url" autocomplete="off" placeholder="https://example.com/video.mp4" value="${esc(ST.url)}"><button class="pastebtn" data-act="hpaste" aria-label="لصق">${ic('paste')}</button></div>
+   <button class="gobtn" data-act="hgo">${ic('download')} معالجة الرابط</button>
+   <div class="types"><div class="typechip"><span>${ic('video')}</span>فيديو</div><div class="typechip"><span>${ic('music')}</span>صوت</div><div class="typechip"><span>${ic('image')}</span>صور</div><div class="typechip"><span>${ic('file')}</span>ملفات</div></div>
+   <p class="hint">روابط مباشرة فقط · مفيش تحميل من يوتيوب وتيك توك وإنستجرام وفيسبوك وX</p></div>
+  ${!standalone&&DEF?`<div class="card" style="display:flex;gap:12px;align-items:center;margin:0 16px 14px"><span style="width:44px;height:44px;border-radius:14px;background:var(--prs);color:var(--pr);display:grid;place-items:center;flex:none">${ic('phone')}</span><div style="flex:1"><h3>ثبّت التطبيق</h3><p>يفتح زي أي تطبيق وبيستقبل مشاركات واتساب</p></div><button class="btn sm" data-act="install">تثبيت</button></div>`:''}
   <div class="feats">
-   <button class="feat wide f-st" data-act="tab" data-t="status"><span class="fi">${ic('status')}</span><span><b>حفظ حالات واتساب</b><span class="d">احفظ صور وفيديوهات الحالات بضغطة</span></span><span class="go">${ic('next')}</span></button>
-   <button class="feat f-fi" data-act="tab" data-t="files"><span class="fi">${ic('folder')}</span><span><b>مدير الملفات</b><span class="d">مشغل فيديو وصوت متكامل</span></span></button>
-   <button class="feat f-dl" data-act="tab" data-t="dl"><span class="fi">${ic('download')}</span><span><b>تحميل من رابط</b><span class="d">روابط مباشرة للملفات</span></span></button>
+   <button class="feat wide f-st" data-act="tab" data-t="status"><span class="fi">${ic('status')}</span><span><b>حفظ حالات واتساب</b><span class="d">${st.length?st.length+' حالة محفوظة':'احفظ صور وفيديوهات الحالات بضغطة'}</span></span><span class="go">${ic('next')}</span></button>
+   <button class="feat f-dl" data-act="tab" data-t="files"><span class="fi">${ic('folder')}</span><b>الملفات</b><span class="d">${FILES.length} ملف · ${sz(tot)}</span></button>
+   <button class="feat" data-act="tab" data-t="dl"><span class="fi">${ic('download')}</span><b>التنزيلات</b><span class="d">${run?'جاري تنزيل '+run:'مفيش تنزيل شغال'}</span></button>
   </div>
   ${cont.length?`<div class="sec"><h2>كمّل المشاهدة</h2></div><div class="hs">${cont.map(f=>`<button class="mc" data-act="open" data-id="${f.id}">${thumbHTML(f,{play:1,prog:1,nofav:1})}<b>${esc(f.name)}</b><span>باقي ${dur(f.dur-f.pos)}</span></button>`).join('')}</div>`:''}
   <div class="sec"><h2>آخر الملفات</h2>${FILES.length?`<button data-act="tab" data-t="files">عرض الكل</button>`:''}</div>
@@ -205,64 +210,109 @@ function vFiles(){
 /* ---------- MORE ---------- */
 function vMore(){
   const standalone=matchMedia('(display-mode:standalone)').matches||navigator.standalone;
-  return barHTML('المزيد')+`<div class="wrap">
+  return barHTML('الإعدادات')+`<div class="wrap">
   <div class="card"><h3 style="margin-bottom:12px">المظهر</h3>
    <div class="seg" id="thseg">${[['light','فاتح','sun'],['dark','داكن','moon'],['system','تلقائي','phone']].map(x=>`<button class="${S.theme===x[0]?'on':''}" data-act="th" data-v="${x[0]}">${ic(x[2])}${x[1]}</button>`).join('')}</div>
-   <div class="set" style="border:0;padding-bottom:0"><div class="st"><b>لون التطبيق</b></div><div class="dots">${[['blue','#2563EB'],['green','#059669'],['violet','#7C3AED'],['rose','#E11D48']].map(x=>`<button class="${S.accent===x[0]?'on':''}" style="background:${x[1]}" data-act="ac" data-v="${x[0]}" aria-label="${x[0]}"></button>`).join('')}</div></div></div>
+   <div class="set" style="border:0;padding-bottom:0"><div class="st"><b>لون التطبيق</b></div><div class="dots">${[['yellow','#FFC400'],['green','#12B981'],['violet','#8B5CF6'],['rose','#FB4E6E']].map(x=>`<button class="${S.accent===x[0]?'on':''}" style="background:${x[1]}" data-act="ac" data-v="${x[0]}" aria-label="${x[0]}"></button>`).join('')}</div></div></div>
   <div class="card"><h3>التحميل</h3>
-   <div class="set"><span class="si">${ic('download')}</span><div class="st"><b>تحميلات في نفس الوقت</b><span>الباقي ينتظر في الطابور</span></div><div class="step"><button data-act="mx" data-v="-1">−</button><b>${S.maxdl}</b><button data-act="mx" data-v="1">+</button></div></div>
+   <div class="set"><span class="si">${ic('download')}</span><div class="st"><b>تحميلات متزامنة</b><span>الباقي ينتظر في الطابور</span></div><div class="step"><button data-act="mx" data-v="-1">−</button><b>${S.maxdl}</b><button data-act="mx" data-v="1">+</button></div></div>
    <div class="set"><span class="si">${ic('phone')}</span><div class="st"><b>واي فاي فقط</b><span>ما تحمّلش بباقة الموبايل</span></div><button class="sw ${S.wifi?'on':''}" data-act="wifi" role="switch" aria-checked="${S.wifi}"></button></div></div>
   <div class="card"><h3>المساحة</h3><div class="usage"><i id="usebar" style="width:${EST?Math.max(2,EST.u/EST.q*100):2}%"></i></div><p id="usetx">${EST?`${sz(EST.u)} مستخدمة من ${sz(EST.q)} المتاحة للتطبيق`:'بحسب المساحة…'}</p>
-   <div style="display:flex;gap:8px;margin-top:12px"><button class="btn tonal sm" data-act="persist">${ic('lock')} حماية الملفات من المسح</button><button class="btn danger sm" data-act="wipe">${ic('trash')} مسح كل الملفات</button></div></div>
+   <div style="display:flex;gap:8px;margin-top:12px"><button class="btn tonal sm" data-act="persist">${ic('lock')} حماية الملفات</button><button class="btn danger sm" data-act="wipe">${ic('trash')} مسح الكل</button></div></div>
   ${!standalone?`<div class="card"><h3>تثبيت التطبيق</h3><p>${DEF?'اضغط تثبيت وهيتضاف على شاشتك الرئيسية.':'من قايمة كروم (⋮) اختار "إضافة إلى الشاشة الرئيسية". بعدها هيظهر في قايمة المشاركة بواتساب.'}</p>${DEF?`<button class="btn sm" style="margin-top:12px" data-act="install">${ic('phone')} تثبيت</button>`:''}</div>`:''}
-  <div class="card about"><div class="logo">${ic('play','fill')}</div><h3>ميديا ستوديو</h3><p>الإصدار 4.0 · مجاني بالكامل</p><p style="margin-top:10px">كل ملفاتك محفوظة على موبايلك فقط، ومفيش حاجة بتترفع لأي سيرفر. مسح بيانات المتصفح بيمسح الملفات.</p>
+  <div class="card about"><div class="logo">${ic('play','fill')}</div><h3>ميديا ستوديو</h3><p>الإصدار 5.0 · مجاني بالكامل</p><p style="margin-top:10px">كل ملفاتك محفوظة على موبايلك فقط، ومفيش حاجة بتترفع لأي سيرفر. مسح بيانات المتصفح بيمسح الملفات.</p>
   <p style="margin-top:10px">مش بيدعم التحميل من يوتيوب وتيك توك وإنستجرام وفيسبوك وX وسمول لأنه بيخالف شروطهم.</p></div></div>`;
 }
 
 /* ---------- DOWNLOADS ---------- */
 const BLOCK=/(^|\.)(youtube\.com|youtu\.be|googlevideo\.com|ytimg\.com|tiktok\.com|tiktokcdn\.com|tiktokv\.com|instagram\.com|instagr\.am|cdninstagram\.com|facebook\.com|fb\.watch|fb\.com|fbcdn\.net|twitter\.com|x\.com|twimg\.com|t\.co|smule\.com)$/i;
-const DL={list:[],hist:LS('ms4h',[])};
+const BLOCK_ADULT=/(^|\.)(pornhub\.com|phncdn\.com|xvideos\.com|xvideos-cdn\.com|xnxx\.com|redtube\.com|xhamster\d*\.com|youporn\.com|spankbang\.com|beeg\.com|brazzers\.com|onlyfans\.com|chaturbate\.com|stripchat\.com|livejasmin\.com|cam4\.com|bongacams\.com|eporner\.com|txxx\.com|hqporner\.com|porntrex\.com|motherless\.com|hentaihaven\.org|nhentai\.net|e-hentai\.org|hanime\.tv|rule34\.xxx)$/i;
+const DL={list:[],hist:LS('ms5h',[])};
 const EXT={'video/mp4':'.mp4','video/webm':'.webm','video/3gpp':'.3gp','audio/mpeg':'.mp3','audio/mp4':'.m4a','audio/ogg':'.ogg','audio/wav':'.wav','audio/aac':'.aac','image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','image/gif':'.gif'};
 function addHist(h){DL.hist.unshift(h);DL.hist=DL.hist.slice(0,40);localStorage.setItem('ms4h',JSON.stringify(DL.hist))}
 function nameFromUrl(u){let n='';try{n=decodeURIComponent(new URL(u).pathname.split('/').pop()||'')}catch(e){}return n||'download'}
 function parseLinks(txt){const out=[],bad=[];for(const raw of txt.split(/\s+/).filter(Boolean)){let u;try{u=new URL(raw)}catch(e){bad.push(raw);continue}if(!/^https?:$/.test(u.protocol)){bad.push(raw);continue}out.push(u)}return{out,bad}}
+/* saved links */
+const FAV=LS('ms5f',[]);
+const saveFavList=()=>localStorage.setItem('ms5f',JSON.stringify(FAV));
+function isFav(u){return FAV.some(x=>x.url===u)}
+function addFav(o){if(isFav(o.url))return false;FAV.unshift({id:uid(),url:o.url,name:o.name||nameFromUrl(o.url),type:o.type||'',size:o.size||0,t:Date.now()});if(FAV.length>60)FAV.length=60;saveFavList();return true}
+function delFav(id){const i=FAV.findIndex(x=>x.id===id);if(i>=0)FAV.splice(i,1);saveFavList()}
+const qKind=t=>{t=(t||'').split('/')[0];return t==='video'?'فيديو':t==='audio'?'صوت':t==='image'?'صورة':t?'ملف':'رابط'};
+const qExt=a=>{const sub=(a.type||'').split('/')[1];return (sub?sub.toUpperCase():'')||'ملف'};
+
 function vDl(){
-  return barHTML('التحميل من رابط','للروابط المباشرة للملفات (mp4 · mp3 · صور)')+
-  `<div class="wrap"><div class="card"><div class="field" style="align-items:flex-start;padding-top:2px">${ic('link')}<textarea id="dlu" class="ltr" rows="2" placeholder="https://example.com/video.mp4" style="margin-top:2px">${esc(ST.url)}</textarea></div>
-   <div style="display:flex;gap:8px;margin-top:12px"><button class="btn tonal" data-act="paste">${ic('paste')} لصق</button><button class="btn" style="flex:1" data-act="analyze">${ic('search')} تحليل الرابط</button></div>
-   <div id="anres">${ST.an?anHTML():''}</div></div>
-   <div class="note in">${ic('info')}<span>التحميل بيحصل جوه التطبيق لو الموقع بيسمح. لو منع، هتلاقي زرار "تحميل من المتصفح".</span></div>
-   <div class="note">${ic('alert')}<span>مش مدعوم: يوتيوب، تيك توك، إنستجرام، فيسبوك، X، سمول. بيخالفوا شروط استخدامهم.</span></div></div>
-  <div id="dlist">${dlListHTML()}</div>`;
+  const run=DL.list.filter(d=>d.status==='running'||d.status==='queued'||d.status==='paused').length;
+  const f=ST.df||'all';
+  return `<div class="bar"><h1>التنزيلات</h1><button class="ibtn" data-act="tab" data-t="files" aria-label="الملفات">${ic('folder')}</button></div>
+  <div class="wrap"><div class="seg">${[['all','الكل'],['run','قيد التحميل'],['done','تم التحميل']].map(x=>`<button class="${f===x[0]?'on':''}" data-act="df" data-v="${x[0]}">${x[1]}${x[0]==='run'&&run?' '+run:''}</button>`).join('')}</div></div>
+  <div style="height:14px"></div>
+  <div id="dlist">${dlListHTML()}</div>
+  <div class="note">${ic('alert')}<span>مش مدعوم: يوتيوب، تيك توك، إنستجرام، فيسبوك، X، سمول. التحميل بيحصل جوه التطبيق لو الموقع سمح، وإلا هيتم من المتصفح.</span></div>`;
 }
-function anHTML(){
-  const a=ST.an;if(a.blocked)return `<div class="note er" style="margin:12px 0 0">${ic('alert')}<span>التحميل من ${esc(a.host)} مش مدعوم لأنه بيخالف شروطه.</span></div>`;
-  return `<div style="margin-top:14px"><div class="field">${ic('file')}<input id="ann" class="ltr" value="${esc(a.name)}"></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><span class="chip" style="height:30px;font-size:12.5px">${esc(a.type||'نوع غير معروف')}</span><span class="chip" style="height:30px;font-size:12.5px">${a.size?sz(a.size):'الحجم غير معروف'}</span>${a.n>1?`<span class="chip on" style="height:30px;font-size:12.5px">${a.n} روابط</span>`:''}</div>
-  ${a.cors?`<div class="note" style="margin:0 0 10px">${ic('alert')}<span>الموقع ده مش بيسمح للتطبيق يقرأ الملف مباشرة. التحميل هيتم من المتصفح.</span></div>`:''}
-  <button class="btn full" data-act="startdl">${ic('download')} ${a.cors?'تحميل من المتصفح':a.n>1?'إضافة الكل للتحميل':'بدء التحميل'}</button></div>`;
+
+function vFav(){
+  const files=FILES.filter(f=>f.fav);
+  CTX=files.map(f=>f.id);
+  return `<div class="bar"><h1>المفضلة</h1><button class="ibtn" data-act="tab" data-t="dl" aria-label="التنزيلات">${ic('download')}</button></div>
+  <div class="sub">${FAV.length?FAV.length+' رابط محفوظ':'روابط محفوظة للرجوع لها بسرعة'}</div>
+  ${FAV.length?`<div class="wrap">${FAV.map(x=>`<div class="dlrow"><button class="pb" data-act="favgo" data-id="${x.id}" aria-label="تحميل">${ic('download')}</button><div class="in2" data-act="favgo" data-id="${x.id}"><b>${esc(x.name)}</b><span>${esc(x.url.replace(/^https?:\/\//,'').slice(0,42))}</span><div class="st2 no">${qKind(x.type)}${x.size?' · '+sz(x.size):''}</div></div><button class="rm" data-act="favdel" data-id="${x.id}" aria-label="حذف">${ic('trash')}</button></div>`).join('')}</div>`:emptyHTML('star','مفيش روابط في المفضلة','<p>لما تحلل رابط، اضغط «إضافة للمفضلة» وهتلاقيه هنا</p>',`<button class="btn" data-act="tab" data-t="home">${ic('link')} الصق رابط</button>`)}
+  <div class="sec"><h2>ملفات في المفضلة</h2>${files.length?`<button data-act="tab" data-t="files">عرض الكل</button>`:''}</div>
+  ${files.length?`<div class="grid">${files.map(f=>`<div class="gi" data-id="${f.id}" data-act="item">${thumbHTML(f,{play:1,nofav:1})}</div>`).join('')}</div>`:`<div style="padding:0 16px 10px"><p style="color:var(--mu);font-size:13px;margin:0">نجّم أي ملف من قايمة الملفات وهيظهر هنا.</p></div>`}`;
 }
-async function analyze(){
-  const {out,bad}=parseLinks($('#dlu').value);ST.url=$('#dlu').value;
+
+/* ---------- analyze + quality sheet ---------- */
+async function analyze(txt){
+  const raw=(txt==null?(($('#hurl')||{}).value||''):txt);
+  const {out,bad}=parseLinks(raw);
+  ST.url=raw.trim();
   if(!out.length)return toast(bad.length?'الرابط مش صحيح':'الصق رابط الأول');
+  const ad=out.find(x=>BLOCK_ADULT.test(x.hostname));
+  if(ad)return toast('المحتوى ده مش مسموح في التطبيق');
+  const b=out.find(x=>BLOCK.test(x.hostname));
+  if(b)return toast('التحميل من '+b.hostname+' مش مدعوم');
   const u=out[0];
-  if(out.some(x=>BLOCK.test(x.hostname))){ST.an={blocked:1,host:out.find(x=>BLOCK.test(x.hostname)).hostname};$('#anres').innerHTML=anHTML();return}
-  ST.an={urls:out.map(x=>x.href),name:nameFromUrl(u.href),type:'',size:0,cors:false,n:out.length};
-  $('#anres').innerHTML=`<p style="margin-top:12px">بحلل الرابط…</p>`;
-  try{const r=await fetch(u.href,{method:'HEAD'});if(r.ok){ST.an.type=(r.headers.get('content-type')||'').split(';')[0];ST.an.size=+r.headers.get('content-length')||0}else throw 0}
-  catch(e){try{const r=await fetch(u.href,{headers:{Range:'bytes=0-0'}});if(r.ok||r.status===206){ST.an.type=(r.headers.get('content-type')||'').split(';')[0];const cr=r.headers.get('content-range');ST.an.size=cr?+cr.split('/')[1]||0:+r.headers.get('content-length')||0}else ST.an.cors=false}catch(e2){ST.an.cors=true}}
-  if(cur==='dl'&&$('#anres'))$('#anres').innerHTML=anHTML();
+  const a={urls:out.map(x=>x.href),url:u.href,name:nameFromUrl(u.href),type:'',size:0,cors:false,n:out.length};
+  toast('بفحص الرابط…');
+  try{const r=await fetch(u.href,{method:'HEAD'});if(r.ok){a.type=(r.headers.get('content-type')||'').split(';')[0];a.size=+r.headers.get('content-length')||0}else throw 0}
+  catch(e){try{const r=await fetch(u.href,{headers:{Range:'bytes=0-0'}});if(r.ok||r.status===206){a.type=(r.headers.get('content-type')||'').split(';')[0];const cr=r.headers.get('content-range');a.size=cr?+cr.split('/')[1]||0:+r.headers.get('content-length')||0}else a.cors=true}catch(e2){a.cors=true}}
+  ST.an=a;openQSheet(a);
 }
-function startFromAnalysis(){
-  const a=ST.an;if(!a||a.blocked)return;
+
+function openQSheet(a){
+  const fav=isFav(a.url),k=qKind(a.type),t=a.type||'',media=t.startsWith('video/')||t.startsWith('audio/');
+  const ph=t.startsWith('video/')?`<div class="ph video">${ic('video')}</div>`:t.startsWith('audio/')?`<div class="ph audio">${ic('music')}</div>`:t.startsWith('image/')?`<div class="ph image">${ic('image')}</div>`:`<div class="ph">${ic('file')}</div>`;
+  sheet(`<div class="qhead"><div class="th">${ph}</div>
+   <div class="qi"><b>${esc(a.name)}</b><span>${esc(a.url.replace(/^https?:\/\//,'').slice(0,46))}</span></div>
+   <button class="qx" data-act="closeov" aria-label="إغلاق">${ic('x')}</button></div>
+  <button class="qfav ${fav?'on':''}" data-act="qfav" data-url="${esc(a.url)}">${ic('star',fav?'fill':'')} ${fav?'محفوظ في المفضلة':'إضافة للمفضلة'}</button>
+  <div class="qhint">${a.cors?'الموقع مش بيسمح للتطبيق يقرأ الملف، هنفتحه في المتصفح':'أو اختر المطلوب ليبدأ التنزيل فورًا'}</div>
+  <button class="qrow" data-act="qdl"><span class="qr-i">${ic(a.cors?'share':'download')}</span><span class="qr-t"><b>${a.cors?'فتح في المتصفح':'الملف الأصلي'}</b><span>${qExt(a)}${a.size?' · '+sz(a.size):' · الحجم غير معروف'}${a.n>1?' · '+a.n+' روابط':''}</span></span><span class="qr-e">${ic(a.cors?'share':'download')}</span></button>
+  ${media&&!a.cors?`<button class="qrow" data-act="qstream"><span class="qr-i">${ic('play','fill')}</span><span class="qr-t"><b>تشغيل مباشر</b><span>${k} بدون تحميل</span></span><span class="qr-e">${ic('play')}</span></button>`:''}
+  ${a.n>1?`<button class="qrow" data-act="qall"><span class="qr-i">${ic('plus')}</span><span class="qr-t"><b>تحميل كل الروابط</b><span>${a.n} رابط مرة واحدة</span></span><span class="qr-e">${ic('download')}</span></button>`:''}
+  <p class="hint" style="margin-top:12px">الموقع بيدّي نسخة واحدة للرابط، فمفيش جودات مختلفة تختار منها. لو عايز جودة معينة نزّل من الموقع نسختها.</p>`);
+}
+
+function openStream(url,name){
+  const el=document.createElement('div');el.className='viewer';
+  el.innerHTML=`<div class="ui top"><button class="vb" data-act="closeov" aria-label="إغلاق">${ic('x')}</button><b>${esc(name||'')}</b></div><div class="stage"><video src="${esc(url)}" controls autoplay playsinline></video></div>`;
+  pushOv(el,()=>{const v=el.querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load()}});
+}
+
+function startFromAnalysis(mode){
+  const a=ST.an;if(!a)return;
+  if(mode==='all'){a.urls.forEach(u=>addDl(u,nameFromUrl(u),{}));closeOv();ST.an=null;ST.url='';go('dl');toast('اتضافت '+a.urls.length+' تحميلات');return}
+  if(a.cors){const x=document.createElement('a');x.href=a.url;x.download=a.name;x.target='_blank';x.rel='noopener';document.body.appendChild(x);x.click();x.remove();addHist({name:a.name,url:a.url,ok:true,t:Date.now(),ext:1});closeOv();toast('اتفتح في المتصفح');return}
   if(S.wifi&&navigator.connection&&navigator.connection.type==='cellular')return toast('واي فاي فقط مفعّل. اتصل بالواي فاي');
-  if(a.cors){const x=document.createElement('a');x.href=a.urls[0];x.download=a.name;x.target='_blank';x.rel='noopener';document.body.appendChild(x);x.click();x.remove();addHist({name:a.name,url:a.urls[0],ok:true,t:Date.now(),ext:1});toast('اتفتح في المتصفح');return}
-  const nm=($('#ann')||{}).value||a.name;
-  a.urls.forEach((u,i)=>addDl(u,a.urls.length>1||!nm?nameFromUrl(u):nm,i===0?a:{}));
-  ST.an=null;ST.url='';$('#dlu').value='';$('#anres').innerHTML='';toast(a.urls.length>1?'اتضافت '+a.urls.length+' تحميلات':'بدأ التحميل');
+  const d=addDl(a.url,a.name,{type:a.type,size:a.size});
+  ST.an=null;ST.url='';
+  closeOv();go('dl');toast('بدأ التنزيل');
+  if(d)setTimeout(()=>openProg(d.id),320);
 }
+
 function addDl(url,name,m={}){
-  DL.list.unshift({id:uid(),url,name,type:m.type||'',total:m.size||0,got:0,status:'queued',parts:[],speed:0,ranges:false,err:''});pump();renderNav();updDl(true);
+  const d={id:uid(),url,name,type:m.type||'',total:m.size||0,got:0,status:'queued',parts:[],speed:0,ranges:false,err:''};
+  DL.list.unshift(d);pump();renderNav();updDl(true);return d;
 }
 function pump(){
   let run=DL.list.filter(d=>d.status==='running').length;
@@ -296,25 +346,65 @@ async function runDl(d){
   }
   renderNav();updDl(true);pump();
 }
-let dlT=0;function updDl(force){const n=performance.now();if(!force&&n-dlT<200)return;dlT=n;const c=$('#dlist');if(c&&cur==='dl')c.innerHTML=dlListHTML()}
+let dlT=0;function updDl(force){const n=performance.now();if(!force&&n-dlT<200)return;dlT=n;const c=$('#dlist');if(c&&cur==='dl')c.innerHTML=dlListHTML();updProg()}
+
+function dlRow(d){
+  const pc=d.total?Math.min(100,d.got/d.total*100):0, st=d.status;
+  const label={queued:'في الانتظار',running:(d.speed?sz(d.speed)+'/ث':'جاري التحميل'),paused:'متوقف مؤقتًا',done:'تم التحميل',error:d.err||'فشل التحميل',cors:'الموقع منع التحميل جوه التطبيق'}[st];
+  const cls=st==='done'?'ok':st==='error'||st==='cors'?'er':'no';
+  const meta=`${qKind(d.type)}${d.total?' · '+sz(d.total):''}${st==='running'&&d.total&&d.speed?' · '+iso(Math.round(pc)+'%'):''}`;
+  const left= st==='running'?`<button class="pb" data-act="dlprog" data-id="${d.id}" aria-label="التقدم">${ic('pause','fill')}</button>`
+    : st==='paused'?`<button class="pb" data-act="dlresume" data-id="${d.id}" aria-label="استئناف">${ic('play','fill')}</button>`
+    : st==='done'?`<button class="pb" data-act="tab" data-t="files" aria-label="الملفات">${ic('check')}</button>`
+    : st==='queued'?`<button class="pb" data-act="dlprog" data-id="${d.id}" aria-label="التقدم">${ic('clock')}</button>`
+    : `<button class="pb" data-act="dlresume" data-id="${d.id}" aria-label="إعادة">${ic('refresh')}</button>`;
+  return `<div class="dlrow">${left}<div class="in2" data-act="dlprog" data-id="${d.id}"><b>${esc(d.name)}</b><span>${meta}</span><div class="st2 ${cls}">${label}</div></div><button class="rm" data-act="dlcancel" data-id="${d.id}" aria-label="إلغاء">${ic(st==='done'||st==='error'?'trash':'x')}</button></div>`;
+}
+
 function dlListHTML(){
-  const L=DL.list,H=DL.hist.filter(h=>!DL.list.some(d=>d.url===h.url&&d.status==='done'));
+  const f=ST.df||'all';
+  const L=DL.list.filter(d=>f==='all'?true:f==='run'?['running','queued','paused'].includes(d.status):d.status==='done');
+  const H=DL.hist.filter(h=>!DL.list.some(d=>d.url===h.url&&d.status==='done'));
   let h='';
-  if(L.length){h+=`<div class="sec"><h2>التحميلات</h2>${L.some(d=>d.status==='done'||d.status==='error'||d.status==='cors')?`<button data-act="clrdl">مسح المنتهي</button>`:''}</div><div class="wrap">`+L.map(d=>{
-    const pc=d.total?Math.min(100,d.got/d.total*100):0,st=d.status;
-    const cls=st==='done'?'ok':st==='error'||st==='cors'?'er':st==='paused'?'wa':'';
-    const label={queued:'في الانتظار',running:(d.speed?sz(d.speed)+'/ث · ':'')+(d.total&&d.speed?'باقي '+dur((d.total-d.got)/d.speed):'جاري التحميل'),paused:'متوقف مؤقتا',done:'اكتمل',error:d.err||'فشل التحميل',cors:'الموقع منع التحميل جوه التطبيق'}[st];
-    return `<div class="dcard"><div class="h"><span class="fi ${cls}">${ic(st==='done'?'check':st==='error'||st==='cors'?'alert':st==='paused'?'pause':'download')}</span><div class="nm"><b>${esc(d.name)}</b><span>${label}</span></div></div>
-    ${st==='done'||st==='error'||st==='cors'?'':`<div class="pbar ${d.total?'':'ind'}"><i style="width:${pc}%"></i></div>`}
-    <div class="ft"><span>${st==='done'?sz(d.total):sz(d.got)+(d.total?' / '+sz(d.total):'')}${d.total&&st!=='done'&&st!=='error'&&st!=='cors'?' · '+Math.round(pc)+'%':''}</span><div class="bs">
-    ${st==='running'?`<button data-act="dlpause" data-id="${d.id}" aria-label="إيقاف">${ic('pause','fill')}</button>`:''}
-    ${st==='paused'||st==='error'?`<button data-act="dlresume" data-id="${d.id}" aria-label="استئناف">${ic('play','fill')}</button>`:''}
-    ${st==='cors'?`<button data-act="dlbrowser" data-id="${d.id}" aria-label="من المتصفح">${ic('share')}</button>`:''}
-    ${st==='done'?`<button data-act="tab" data-t="files" aria-label="الملفات">${ic('folder')}</button>`:''}
-    <button class="rd" data-act="dlcancel" data-id="${d.id}" aria-label="إلغاء">${ic(st==='done'||st==='error'||st==='cors'?'trash':'x')}</button></div></div></div>`}).join('')+`</div>`}
-  if(H.length){h+=`<div class="sec"><h2>السجل</h2><button data-act="clrhist">مسح</button></div><div class="wrap">`+H.slice(0,12).map(x=>`<div class="row"><span class="th" style="width:44px;height:44px;border-radius:14px;background:${x.ok?'var(--oks)':'var(--errs)'};color:${x.ok?'var(--ok)':'var(--err)'}">${ic(x.ok?'check':'alert')}</span><div class="inf"><b class="ltr" style="text-align:right">${esc(x.name)}</b><span>${ago(x.t)}${x.size?' · '+sz(x.size):''}${x.ext?' · من المتصفح':''}</span></div><button class="more" data-act="again" data-u="${esc(x.url)}" aria-label="تحميل تاني">${ic('refresh')}</button></div>`).join('')+`</div>`}
-  if(!h)h=emptyHTML('download','مفيش تحميلات','<p>الصق رابط مباشر فوق وابدأ</p>');
+  if(L.length)h+=`<div class="wrap">`+L.map(dlRow).join('')+`</div>`;
+  else h+=emptyHTML('download',f==='run'?'مفيش تنزيل شغال':f==='done'?'مفيش تنزيلات مكتملة':'مفيش تنزيلات','<p>الصق رابط من الرئيسية وابدأ</p>',`<button class="btn" data-act="tab" data-t="home">${ic('link')} الصق رابط</button>`);
+  if(f!=='run'&&H.length)h+=`<div class="sec"><h2>السجل</h2><button data-act="clrhist">مسح</button></div><div class="wrap">`+H.slice(0,12).map(x=>`<div class="dlrow"><span class="pb" style="background:${x.ok?'var(--oks)':'var(--errs)'};color:${x.ok?'var(--ok)':'var(--err)'}">${ic(x.ok?'check':'alert')}</span><div class="in2"><b class="ltr" style="text-align:right">${esc(x.name)}</b><span>${ago(x.t)}${x.size?' · '+sz(x.size):''}${x.ext?' · من المتصفح':''}</span></div><button class="rm" style="color:var(--mu)" data-act="again" data-u="${esc(x.url)}" aria-label="تحميل تاني">${ic('refresh')}</button></div>`).join('')+`</div>`;
   return h;
+}
+
+/* ---------- progress page ---------- */
+function openProg(id){
+  const d=DL.list.find(x=>x.id===id);if(!d)return;
+  const el=document.createElement('div');el.className='pgdl';el.id='pgdl';
+  el.innerHTML=`<div class="top2"><button class="ibtn" data-act="closeov" aria-label="رجوع">${ic('next')}</button><h2>جاري التحميل</h2><span style="width:42px"></span></div>
+  <div class="body">
+   <div class="ringwrap"><div class="ringc"><svg class="ring" viewBox="0 0 100 100"><circle class="rg" cx="50" cy="50" r="44"/><circle class="rf" id="rf" cx="50" cy="50" r="44" stroke-dasharray="276.5" stroke-dashoffset="276.5"/></svg><div class="rv"><span id="pgic">${ic('pause','fill')}</span><b id="pgpc">0%</b></div></div></div>
+   <h3 id="pgnm">${esc(d.name)}</h3>
+   <div class="qmeta2" id="pgq">${qKind(d.type)}</div>
+   <div class="stat3"><div><b id="pgsz">—</b><span>الحجم</span></div><div><b id="pgsp">—</b><span>السرعة</span></div><div><b id="pgtm">—</b><span>الوقت المتبقي</span></div></div>
+   <div class="pbar2"><i id="pgbar" style="width:0%"></i></div>
+   <div class="acts"><button class="btn pause" data-act="pgpause" data-id="${d.id}">${ic('pause','fill')} إيقاف مؤقت</button><button class="btn cancel" data-act="pgcancel" data-id="${d.id}">${ic('x')} إلغاء</button></div>
+  </div>`;
+  pushOv(el,()=>{});updProg();
+}
+
+function updProg(){
+  const el=$('#pgdl');if(!el)return;
+  const pb=el.querySelector('[data-act=pgpause]');
+  const d=DL.list.find(x=>x.id===(pb&&pb.dataset.id));if(!d)return;
+  const pc=d.total?Math.min(100,d.got/d.total*100):0;
+  const set=(s,v)=>{const n=el.querySelector(s);if(n)n.textContent=v};
+  const rf=el.querySelector('#rf');if(rf)rf.style.strokeDashoffset=String(276.5*(1-pc/100));
+  set('#pgpc',Math.round(pc)+'%');
+  set('#pgsz',d.total?sz(d.got)+' / '+sz(d.total):sz(d.got));
+  set('#pgsp',d.speed?sz(d.speed)+'/ث':'—');
+  set('#pgtm',d.speed&&d.total?dur(Math.max(0,(d.total-d.got)/d.speed)):'—');
+  const bar=el.querySelector('#pgbar');if(bar)bar.style.width=pc+'%';
+  const pgi=el.querySelector('#pgic');if(pgi)pgi.innerHTML=ic(d.status==='paused'?'play':'pause','fill');
+  const nm=el.querySelector('#pgnm');if(nm&&d.name)nm.textContent=d.name;
+  set('#pgq',qKind(d.type)+(d.total?' · '+sz(d.total):''));
+  if(pb)pb.innerHTML=ic(d.status==='paused'?'play':'pause','fill')+' '+(d.status==='paused'?'استئناف':'إيقاف مؤقت');
+  const h2=el.querySelector('.top2 h2');if(h2)h2.textContent=d.status==='done'?'تم التحميل':(d.status==='error'||d.status==='cors')?'التحميل اتوقف':d.status==='paused'?'متوقف مؤقتًا':'جاري التحميل';
 }
 
 /* ---------- VIEWER (video + image) ---------- */
@@ -472,7 +562,7 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-act="item
 function selFiles(){return[...(ST.sel||[])].map(byId).filter(Boolean)}
 const A={
   tab:(d)=>go(d.t),
-  theme(){S.theme=document.body.classList.contains('dark')?'light':'dark';saveS();render(false)},
+  theme(){S.theme=document.body.classList.contains('light')?'dark':'light';saveS();render(false)},
   install(){if(!DEF)return toast('من قايمة كروم اختار إضافة إلى الشاشة الرئيسية');DEF.prompt();DEF.userChoice.finally(()=>{DEF=null;render(false)})},
   pick:d=>pick(d.s),
   open(d){const f=byId(d.id);if(f)openCtx(f,CTX.length?CTX:FILES.map(x=>x.id))},
@@ -495,9 +585,20 @@ const A={
   async selsave(){const fs=selFiles();for(const f of fs){saveToPhone(f);await new Promise(r=>setTimeout(r,350))}toast('بدأ حفظ '+fs.length+' ملف');ST.sel=null;render(false)},
   selshare(){shareFiles(selFiles())},
   async seldel(){const fs=selFiles();if(await delFiles(fs)){ST.sel=null;render(false)}},
-  /* downloads */
-  async paste(){try{const t=await navigator.clipboard.readText();$('#dlu').value=t;ST.url=t;analyze()}catch(e){toast('اللصق مش متاح، الصق بإيدك')}},
-  analyze:()=>analyze(),startdl:()=>startFromAnalysis(),
+  /* home link box */
+  hgo:()=>analyze(),
+  async hpaste(){try{const t=await navigator.clipboard.readText();if($('#hurl'))$('#hurl').value=t;ST.url=t;analyze(t)}catch(e){toast('اللصق مش متاح، الصق بإيدك')}},
+  df(d){ST.df=d.v;render(false)},
+  qdl:()=>startFromAnalysis(),
+  qall:()=>startFromAnalysis('all'),
+  qstream(){const a=ST.an;if(!a)return;closeOv();setTimeout(()=>openStream(a.url,a.name),120)},
+  qfav(d){const a=ST.an;if(!a)return;if(isFav(a.url)){toast('الرابط محفوظ في المفضلة بالفعل');return}addFav(a);toast('اتضاف للمفضلة');const b=$('[data-act=qfav]');if(b){b.classList.add('on');b.innerHTML=ic('star','fill')+' محفوظ في المفضلة'}},
+  favgo(d){const x=FAV.find(i=>i.id===d.id);if(!x)return;ST.url=x.url;go('home',{});setTimeout(()=>analyze(x.url),200)},
+  favdel(d){delFav(d.id);render(false);toast('اتشال من المفضلة')},
+  dlprog(d){openProg(d.id)},
+  pgpause(d){const x=DL.list.find(i=>i.id===d.id);if(!x)return;if(x.status==='running'){x.status='paused';x.ctrl&&x.ctrl.abort()}else if(x.status==='paused'){x.status='queued';pump()}setTimeout(()=>{updProg();updDl(true);renderNav()},150)},
+  pgcancel(d){const x=DL.list.find(i=>i.id===d.id);if(x){if(x.ctrl&&x.status==='running'){x.status='cancel';x.ctrl.abort()}DL.list=DL.list.filter(i=>i!==x)}closeOv();updDl(true);renderNav();pump()},
+  again(d){ST.url=d.u;go('home');setTimeout(()=>analyze(d.u),200)},
   dlpause(d){const x=DL.list.find(i=>i.id===d.id);if(x){x.status='paused';x.ctrl&&x.ctrl.abort()}},
   dlresume(d){const x=DL.list.find(i=>i.id===d.id);if(x){x.status='queued';pump();renderNav();updDl(true)}},
   dlcancel(d){const x=DL.list.find(i=>i.id===d.id);if(x){if(x.ctrl&&x.status==='running'){x.status='cancel';x.ctrl.abort()}DL.list=DL.list.filter(i=>i!==x);updDl(true);renderNav();pump()}},
@@ -510,7 +611,7 @@ const A={
   mx(d){S.maxdl=Math.max(1,Math.min(5,S.maxdl+ +d.v));saveS();render(false);pump()},
   wifi(){S.wifi=!S.wifi;saveS();render(false)},
   async persist(){const ok=navigator.storage&&navigator.storage.persist&&await navigator.storage.persist();toast(ok?'الملفات محمية من المسح التلقائي':'المتصفح رفض. ثبّت التطبيق وجرب تاني')},
-  async wipe(){if(await dialog({title:'مسح كل الملفات؟',msg:'هتتمسح كل الملفات والحالات من التطبيق. مش هتقدر ترجعها.',ok:'مسح الكل',danger:1})){stopAudio();await dbClear();TH.forEach(u=>URL.revokeObjectURL(u));TH.clear();await refresh();render(false);toast('تم المسح')}},
+  async wipe(){if(await dialog({title:'مسح الكل؟',msg:'هتتمسح الكل والحالات من التطبيق. مش هتقدر ترجعها.',ok:'مسح الكل',danger:1})){stopAudio();await dbClear();TH.forEach(u=>URL.revokeObjectURL(u));TH.clear();await refresh();render(false);toast('تم المسح')}},
   /* viewer */
   vclose:()=>closeOv(),vnext:()=>vMove(1),vprev:()=>vMove(-1),
   vpp(){const v=$('#vvid');v&&(v.paused?v.play():v.pause())},
@@ -537,7 +638,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.target.id==='hq'&&e.key==='Enter'){ST.q=e.target.value;ST.ff='all';go('files')}
-  if(e.target.id==='dlu'&&e.key==='Enter'){e.preventDefault();analyze()}
+  if(e.target.id==='hurl'&&e.key==='Enter'){e.preventDefault();analyze()}
 });
 function afterRender(t){
   if(t==='more'||t==='home'){if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(r=>{EST={u:r.usage,q:r.quota};const b=$('#usebar');if(b){b.style.width=Math.max(2,Math.min(100,r.usage/r.quota*100))+'%';$('#usetx').textContent=sz(r.usage)+' مستخدمة من '+sz(r.quota)+' المتاحة للتطبيق'}})}
@@ -549,7 +650,7 @@ function afterRender(t){
   try{DB=await openDB();await refresh()}catch(e){toast('التخزين مش متاح في المتصفح ده')}
   const q=new URLSearchParams(location.search);
   if(q.get('shared')){
-    if(q.get('u')){ST.url=q.get('u');location.hash='dl';setTimeout(()=>{if($('#dlu'))analyze()},300)}
+    if(q.get('u')){const u=q.get('u');ST.url=u;location.hash='home';setTimeout(()=>analyze(u),350)}
     else if(q.get('shared')==='files'){location.hash='status';toast('تم حفظ الحالة في التطبيق')}
     history.replaceState(null,'',location.pathname+location.hash);
   }
